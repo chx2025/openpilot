@@ -180,6 +180,10 @@ class Sidebar(Widget, SidebarSP):
       tint = rl.Color(tint.r, tint.g, tint.b, int(255 * icon_opacity))
     rl.draw_texture_ex(button_img, button_pos, 0.0, 1.0, tint)
 
+    # 底座连接速度（显示在底座图标下方）
+    if gui_app.sunnypilot_ui():
+      self._draw_chestnut_speed(rect)
+
     # Microphone button
     if self._recording_audio:
       self._mic_indicator_rect = rl.Rectangle(rect.x + rect.width - 130, rect.y + 245, 75, 40)
@@ -190,6 +194,34 @@ class Sidebar(Widget, SidebarSP):
       rl.draw_rectangle_rounded(self._mic_indicator_rect, 1, 10, bg_color)
       rl.draw_texture_ex(self._mic_img, rl.Vector2(self._mic_indicator_rect.x + (self._mic_indicator_rect.width - self._mic_img.width) / 2,
                          self._mic_indicator_rect.y + (self._mic_indicator_rect.height - self._mic_img.height) / 2), 0.0, 1.0, Colors.WHITE)
+
+  def _draw_chestnut_speed(self, rect: rl.Rectangle):
+    # 在底座图标（HOME 按钮）下方显示连接速度
+    speed_mbps = SidebarSP._get_chestnut_usb_speed_mbps(self)
+    if speed_mbps is None:
+      text = tr_noop("--")
+      color = Colors.GRAY
+    else:
+      text = f"{speed_mbps}"
+      color = Colors.WHITE
+
+    speed_font_size = int(FONT_SIZE * 0.8)
+    text_size = measure_text_cached(self._font_regular, text, speed_font_size)
+    text_pos = rl.Vector2(
+      HOME_BTN.x + (HOME_BTN.width - text_size.x) / 2,
+      HOME_BTN.y + HOME_BTN.height + 6,
+    )
+    rl.draw_text_ex(self._font_regular, text, text_pos, speed_font_size, 0, color)
+
+    # "Mbps" 单位小字
+    unit = tr_noop("Mbps")
+    unit_size = int(FONT_SIZE * 0.5)
+    unit_text_size = measure_text_cached(self._font_regular, unit, unit_size)
+    unit_pos = rl.Vector2(
+      HOME_BTN.x + (HOME_BTN.width - unit_text_size.x) / 2,
+      text_pos.y + text_size.y + 2,
+    )
+    rl.draw_text_ex(self._font_regular, unit, unit_pos, unit_size, 0, Colors.GRAY)
 
   def _draw_network_indicator(self, rect: rl.Rectangle):
     # Signal strength dots

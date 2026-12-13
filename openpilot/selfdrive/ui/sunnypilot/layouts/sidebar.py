@@ -61,6 +61,8 @@ class SidebarSP:
     self._sunnylink_status = MetricData(tr_noop("SUNNYLINK"), tr_noop("OFFLINE"), Colors.WARNING)
     self._chestnut_green_img = gui_app.texture("icons_mici/chestnut_green.png", CHESTNUT_ICON_WIDTH, CHESTNUT_ICON_HEIGHT)
     self._chestnut_default_img = gui_app.texture("icons_mici/chestnut.png", CHESTNUT_ICON_WIDTH, CHESTNUT_ICON_HEIGHT)
+    self._chestnut_yellow_img = gui_app.texture("icons_mici/chestnut_yellow.png", CHESTNUT_ICON_WIDTH, CHESTNUT_ICON_HEIGHT)
+    self._chestnut_red_img = gui_app.texture("icons_mici/chestnut_red.png", CHESTNUT_ICON_WIDTH, CHESTNUT_ICON_HEIGHT)
     self._chestnut_orange_img = gui_app.texture("icons_mici/chestnut_orange.png", CHESTNUT_ICON_WIDTH, CHESTNUT_ICON_HEIGHT)
 
   def _update_sunnylink_status(self):
@@ -88,18 +90,24 @@ class SidebarSP:
     self._sunnylink_status.update(tr_noop("SUNNYLINK"), status, color)
 
   def _get_home_icon(self, default_img: rl.Texture) -> tuple[rl.Texture, rl.Vector2, float]:
+    # 底座图标始终显示在左下角（替换 HOME 按钮），4 色状态：
+    #   未连接=灰、连接中=黄、失败=红、成功=绿
     default_pos = rl.Vector2(HOME_BTN.x, HOME_BTN.y)
     state = ui_state.chestnut_state
-    if state == ChestnutState.DISCONNECTED:
-      return default_img, default_pos, 1.0
 
-    if state == ChestnutState.LOADING:
-      icon = self._chestnut_default_img
-      opacity = 0.35 + 0.65 * (0.5 - 0.5 * math.cos(rl.get_time() * 6.0))
-    elif state in (ChestnutState.UNCOMPILED, ChestnutState.FAILED):
-      icon, opacity = self._chestnut_orange_img, 1.0
-    else:
+    if state == ChestnutState.DISCONNECTED:
+      icon, opacity = self._chestnut_default_img, 1.0
+    elif state == ChestnutState.LOADING:
+      icon = self._chestnut_yellow_img
+      opacity = 0.45 + 0.55 * (0.5 - 0.5 * math.cos(rl.get_time() * 6.0))
+    elif state == ChestnutState.UNCOMPILED:
+      icon, opacity = self._chestnut_yellow_img, 1.0
+    elif state == ChestnutState.FAILED:
+      icon, opacity = self._chestnut_red_img, 1.0
+    elif state == ChestnutState.ACTIVE:
       icon, opacity = self._chestnut_green_img, 1.0
+    else:  # READY 或未知
+      icon, opacity = self._chestnut_yellow_img, 1.0
 
     x = HOME_BTN.x + (HOME_BTN.width - icon.width) / 2
     y = HOME_BTN.y + (HOME_BTN.height - icon.height) / 2
@@ -112,3 +120,14 @@ class SidebarSP:
     spacing = available_height / max(1, len(metrics) - 1)
 
     return metrics, start_y, spacing
+
+  def _get_chestnut_usb_speed_mbps(self) -> int | None:
+    # 从 deviceState.usbState 里找 chestnut 底座设备（VID 0x3801 或 0xADD1），返回连接速度 Mbps
+    try:
+      ds = ui_state.sm["deviceState"]
+      for d in ds.usbState.devices:
+        if d.vendorId in (0x3801, 0xADD1):
+          return d.speedMbps if d.speedMbps > 0 else None
+    except Exception:
+      pass
+    return None
