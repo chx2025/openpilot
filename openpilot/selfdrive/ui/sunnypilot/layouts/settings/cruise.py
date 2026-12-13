@@ -82,6 +82,43 @@ class CruiseLayout(Widget):
       callback=lambda: self._set_current_panel(PanelType.SLA)
     )
 
+    # ---- DP-ported custom longitudinal controls (single-file backend: sp_custom_longitudinal.py) ----
+    # 标题用英文：SP 的 CHT 预烘焙字库缺简体字形，简体会被画成 '?'。
+    self.steering_no_accel_toggle = toggle_item_sp(
+      title=tr("No Accel on Sharp Turn"),
+      description=tr("Block active acceleration when steering angle > 55 deg at speed > 15 km/h (U-turn, parking, ramps). Independent of turn signal."),
+      param="SteeringNoAccel")
+
+    self.accel_personality_toggle = toggle_item_sp(
+      title=tr("Accel Personality (Eco/Normal/Sport)"),
+      description=tr("Enable 3-tier acceleration curve. Eco is gentlest, Sport is strongest."),
+      param="AccelPersonalityEnabled",
+      callback=self._on_accel_personality_toggle)
+
+    self.accel_personality_option = option_item_sp(
+      title=tr("Accel Mode"),
+      param="AccelPersonality",
+      value_map={0: 0, 1: 1, 2: 2},
+      label_callback=lambda v: ("Eco", "Normal", "Sport")[v] if v in (0, 1, 2) else str(v),
+      min_value=0, max_value=2, value_change_step=1,
+      inline=True)
+
+    self.accel_tbl_toggle = toggle_item_sp(
+      title=tr("Accel Curve Tuning (3-speed)"),
+      description=tr("Fine-tune accel limit by speed band: 0-30 / 30-70 / >70 km/h. Multipliers 50%-150%."),
+      param="dp_accel_tbl_enabled",
+      callback=self._on_accel_tbl_toggle)
+
+    self.accel_tbl_low = option_item_sp(
+      title=tr("Low 0-30 km/h"), param="dp_accel_tbl_low_pct",
+      min_value=50, max_value=150, value_change_step=5, inline=True)
+    self.accel_tbl_mid = option_item_sp(
+      title=tr("Mid 30-70 km/h"), param="dp_accel_tbl_mid_pct",
+      min_value=50, max_value=150, value_change_step=5, inline=True)
+    self.accel_tbl_high = option_item_sp(
+      title=tr("High >70 km/h"), param="dp_accel_tbl_high_pct",
+      min_value=50, max_value=150, value_change_step=5, inline=True)
+
     items = [
       self.icbm_toggle,
       self.scc_v_toggle,
@@ -89,6 +126,13 @@ class CruiseLayout(Widget):
       self.custom_acc_toggle,
       self.custom_acc_short_increment,
       self.custom_acc_long_increment,
+      self.steering_no_accel_toggle,
+      self.accel_personality_toggle,
+      self.accel_personality_option,
+      self.accel_tbl_toggle,
+      self.accel_tbl_low,
+      self.accel_tbl_mid,
+      self.accel_tbl_high,
       self.sla_settings_button,
     ]
     return items
@@ -104,6 +148,12 @@ class CruiseLayout(Widget):
     self._scroller.show_event()
     self.icbm_toggle.show_description(True)
     self.custom_acc_toggle.show_description(True)
+    self.steering_no_accel_toggle.show_description(True)
+    self.accel_personality_toggle.show_description(True)
+    self.accel_tbl_toggle.show_description(True)
+    # 依据当前 param 状态同步子项可见性
+    self._on_accel_personality_toggle(ui_state.params.get_bool("AccelPersonalityEnabled"))
+    self._on_accel_tbl_toggle(ui_state.params.get_bool("dp_accel_tbl_enabled"))
 
   def _set_current_panel(self, panel: PanelType):
     self._current_panel = panel
@@ -182,3 +232,12 @@ class CruiseLayout(Widget):
     self.custom_acc_long_increment.set_visible(state)
     self.custom_acc_short_increment.action_item.set_enabled(self.custom_acc_toggle.action_item.enabled)
     self.custom_acc_long_increment.action_item.set_enabled(self.custom_acc_toggle.action_item.enabled)
+
+  def _on_accel_personality_toggle(self, state):
+    self.accel_personality_option.set_visible(bool(state))
+    self.accel_personality_option.action_item.set_enabled(bool(state))
+
+  def _on_accel_tbl_toggle(self, state):
+    for item in (self.accel_tbl_low, self.accel_tbl_mid, self.accel_tbl_high):
+      item.set_visible(bool(state))
+      item.action_item.set_enabled(bool(state))

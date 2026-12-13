@@ -160,6 +160,15 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"GasLongCancel", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"GasLongCancelResumeMs", {PERSISTENT | BACKUP, INT, "200"}},
     {"TurnDecel", {PERSISTENT | BACKUP, BOOL, "1"}},
+    // steering angle > 55 deg at >15 km/h blocks active accel (independent, no blinker needed)
+    {"SteeringNoAccel", {PERSISTENT | BACKUP, BOOL, "1"}},
+    // DP-style 3-tier accel personality (eco/normal/sport) + 3-segment accel curve multipliers
+    {"AccelPersonalityEnabled", {PERSISTENT | BACKUP, BOOL, "0"}},
+    {"AccelPersonality", {PERSISTENT | BACKUP, INT, "1"}},
+    {"dp_accel_tbl_enabled", {PERSISTENT | BACKUP, BOOL, "0"}},
+    {"dp_accel_tbl_low_pct", {PERSISTENT | BACKUP, INT, "100"}},
+    {"dp_accel_tbl_mid_pct", {PERSISTENT | BACKUP, INT, "100"}},
+    {"dp_accel_tbl_high_pct", {PERSISTENT | BACKUP, INT, "100"}},
     {"Brightness", {PERSISTENT | BACKUP, INT, "0"}},
     {"CarList", {PERSISTENT, JSON}},
     {"CarParamsSP", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, BYTES}},

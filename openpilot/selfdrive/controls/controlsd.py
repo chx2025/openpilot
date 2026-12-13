@@ -24,8 +24,8 @@ from openpilot.selfdrive.modeld.modeld import LAT_SMOOTH_SECONDS
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 
 from openpilot.sunnypilot.selfdrive.controls.controlsd_ext import ControlsExt
-# sp: 踩油门挂起纵向 / 松油门恢复纵向（UI 开关 GasLongCancel，默认开）
-from openpilot.sunnypilot.selfdrive.controls.lib.gas_long_cancel import GasLongCancel
+# sp: 自定义纵向功能合集（踩油门挂起 / 打灯减速 / 大角度不加速，单一文件）
+from openpilot.sunnypilot.selfdrive.controls.lib.sp_custom_longitudinal import GasLongCancel
 
 State = log.SelfdriveState.OpenpilotState
 LaneChangeState = log.LaneChangeState

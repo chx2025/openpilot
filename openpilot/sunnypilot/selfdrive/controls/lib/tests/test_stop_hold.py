@@ -6,7 +6,7 @@ See the LICENSE.md file in the root directory for more details.
 """
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
-from openpilot.sunnypilot.selfdrive.controls.lib.stop_hold import RELEASE_DEBOUNCE_FRAMES, StopHold
+from openpilot.sunnypilot.selfdrive.controls.lib.sp_custom_longitudinal import RELEASE_DEBOUNCE_FRAMES, StopHold
 
 
 class TestStopHold(OpenpilotTestCase):
