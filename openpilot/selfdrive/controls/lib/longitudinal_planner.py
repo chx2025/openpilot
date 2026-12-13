@@ -17,6 +17,8 @@ from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
 
 from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
+# sp: 打转向灯减速 + 大角度不主动加速（UI 开关 TurnDecel，默认开）
+from openpilot.sunnypilot.selfdrive.controls.lib.turn_decel import TurnDecelController
 
 J_CRUISE_VALS = [1.6, 1.2, 0.8, 0.6]
 J_CRUISE_BP = [0., 10.0, 25., 40.]
@@ -51,6 +53,8 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     self.v_desired_trajectory = np.zeros(CONTROL_N)
     self.a_desired_trajectory = np.zeros(CONTROL_N)
     self.j_desired_trajectory = np.zeros(CONTROL_N)
+    # sp: 打灯减速 + 大角度不主动加速
+    self.turn_decel = TurnDecelController()
 
   def update(self, sm):
     LongitudinalPlannerSP.update(self, sm)
@@ -78,6 +82,9 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
       self.a_cruise = self.output_a_target
       self.accel_boost.reset()
       self.curve_speed.reset()
+      # [TurnDecel] 未接管/车速未就绪 = 上下文已丢失，清掉打灯累计，
+      # 避免下次接管时立刻按"灯已开很久"的旧状态减速
+      self.turn_decel.reset()
 
     # Prevent divergence, smooth in current v_ego
     self.v_desired_filter.x = max(0.0, self.v_desired_filter.update(v_ego))
@@ -128,6 +135,28 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates)
+
+    # [TurnDecel] 打灯减速 + 大角度不主动加速。
+    # 位置刻意选在 candidates min() 之后、最终 clip 之前：
+    #   - 不进候选项 => 不会盖掉 FCW / 前车 / MPC 该刹的；
+    #   - 在 min() 之后 => 也不会被 e2e 的正加速度覆盖掉"不许加速"这条约束。
+    steer_angle_no_off = sm['carState'].steeringAngleDeg - sm['vehicleParameters'].angleOffsetDeg
+    blinker_on = bool(sm['carState'].leftBlinker or sm['carState'].rightBlinker)
+    turn_decel_res = self.turn_decel.update(
+      blinker_on=blinker_on,
+      v_ego=v_ego,
+      steering_angle_deg=steer_angle_no_off,
+      dt=self.dt,
+      gas_pressed=bool(sm['carState'].gasPressed),
+      # 左右灯仅供诊断探针区分，不参与控制判断
+      left_blinker=bool(sm['carState'].leftBlinker),
+      right_blinker=bool(sm['carState'].rightBlinker),
+    )
+    if turn_decel_res.a_target_override is not None:
+      output_a_target = min(output_a_target, turn_decel_res.a_target_override)
+    if turn_decel_res.block_accel and output_a_target > 0.0:
+      output_a_target = 0.0
+
     self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
 
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.output_a_target + a_prev) / 2.0

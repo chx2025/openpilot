@@ -156,6 +156,10 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"BlinkerLateralReengageDelay", {PERSISTENT | BACKUP, INT, "0"}},  // seconds
     {"BlinkerMinLateralControlSpeed", {PERSISTENT | BACKUP, INT, "20"}},  // MPH or km/h
     {"BlinkerPauseLateralControl", {PERSISTENT | BACKUP, INT, "0"}},
+    // --- gas pedal suspends longitudinal / blinker turn decel (ported from DP) ---
+    {"GasLongCancel", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"GasLongCancelResumeMs", {PERSISTENT | BACKUP, INT, "200"}},
+    {"TurnDecel", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"Brightness", {PERSISTENT | BACKUP, INT, "0"}},
     {"CarList", {PERSISTENT, JSON}},
     {"CarParamsSP", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, BYTES}},

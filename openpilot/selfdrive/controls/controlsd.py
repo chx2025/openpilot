@@ -24,6 +24,8 @@ from openpilot.selfdrive.modeld.modeld import LAT_SMOOTH_SECONDS
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 
 from openpilot.sunnypilot.selfdrive.controls.controlsd_ext import ControlsExt
+# sp: 踩油门挂起纵向 / 松油门恢复纵向（UI 开关 GasLongCancel，默认开）
+from openpilot.sunnypilot.selfdrive.controls.lib.gas_long_cancel import GasLongCancel
 
 State = log.SelfdriveState.OpenpilotState
 LaneChangeState = log.LaneChangeState
@@ -58,6 +60,9 @@ class Controls(ControlsExt):
     self.calibrated_pose: Pose | None = None
 
     self.LoC = LongControl(self.CP, self.CP_SP)
+    # sp: 踩油门挂起纵向 / 松油门恢复纵向。参数见 common/params_keys.h
+    # （GasLongCancel 默认 "1"、GasLongCancelResumeMs 默认 "200"）。
+    self.gas_long_cancel = GasLongCancel(self.params)
     self.VM = VehicleModel(self.CP)
     self.LaC: LatControl
     if self.CP.steerControlType == car.CarParams.SteerControlType.angle:
@@ -119,6 +124,13 @@ class Controls(ControlsExt):
     CC.latActive = _lat_active and not CS.steerFaultTemporary and not CS.steerFaultPermanent and \
                    (not standstill or self.CP.steerAtStandstill)
     CC.longActive = CC.enabled and (self.CP.openpilotLongitudinalControl or not self.CP_SP.pcmCruiseSpeed)
+
+    # sp: 踩油门 ⇒ 挂起纵向；松油门后恢复。
+    # 位置必须在 CC.longActive 算完之后、下面的 `if not CC.longActive: self.LoC.reset()` 之前 ——
+    # 这样挂起与恢复都会顺带 reset 纵向 PID，恢复时是"从零重新接管"。
+    # 被刹车/按键取消（CC.enabled=False）时本模块自行解除武装，之后踩/松油门都不会把纵向"偷"回来。
+    if self.gas_long_cancel.update(bool(CS.gasPressed), CC.enabled, CS.vEgo, CS.aEgo):
+      CC.longActive = False
 
     actuators = CC.actuators
     actuators.longControlState = self.LoC.long_control_state
