@@ -601,13 +601,21 @@ class SteeringNoAccelController:
   """大转向角禁止主动加速控制器（零外部依赖，纯状态机）。"""
 
   def __init__(self, params=None):
+    # planner 无参构造时懒加载 Params，保证 UI 的 SteeringNoAccel 开关真正生效；
+    # Params 建不出来时保持兜底 _enabled=True（与 params_keys.h 默认值 "1" 一致）。
+    if params is None:
+      try:
+        from openpilot.common.params import Params
+        params = Params()
+      except Exception:
+        params = False
     self._params = params
     self._gas_hold_left = 0.0
     self._frame = 0
     self._enabled = True
-    if params is not None:
+    if self._params is not False:
       try:
-        v = params.get(SNA_PARAM_KEY)
+        v = self._params.get(SNA_PARAM_KEY)
         self._enabled = True if v is None else str(v).strip().lower() not in ('', '0', 'false', 'off', 'none')
       except Exception:
         self._enabled = True
@@ -617,8 +625,15 @@ class SteeringNoAccelController:
     self._frame = 0
 
   def _refresh_params(self):
-    if self._params is None:
+    if self._params is False:
       return
+    if self._params is None:
+      try:
+        from openpilot.common.params import Params
+        self._params = Params()
+      except Exception:
+        self._params = False
+        return
     self._frame += 1
     if self._frame % max(1, int(1.0 / 0.05)) == 0:  # 约每秒刷一次（DT_MDL=0.05）
       try:
@@ -708,6 +723,14 @@ class AccelPersonalityController:
   """
 
   def __init__(self, params=None):
+    # planner 无参构造时懒加载 Params，保证三段加速度的 UI 开关/档位真正生效；
+    # Params 建不出来时保持 _params=False，各开关维持“关”的兜底值。
+    if params is None:
+      try:
+        from openpilot.common.params import Params
+        params = Params()
+      except Exception:
+        params = False
     self._params = params
     self._frame = 0
     self._personality = 1       # 默认 normal
@@ -731,7 +754,7 @@ class AccelPersonalityController:
       return default
 
   def _read_params(self, force=False):
-    if self._params is None:
+    if self._params is None or self._params is False:
       return
     if not force and self._frame % max(1, int(1.0 / max(DT_MDL, 1e-3))) != 0:
       return
@@ -763,7 +786,7 @@ class AccelPersonalityController:
   def cycle_personality(self):
     idx = self._personality if self._personality in ACCEL_PERSONALITY_OPTIONS else 1
     self._personality = ACCEL_PERSONALITY_OPTIONS[(idx + 1) % len(ACCEL_PERSONALITY_OPTIONS)]
-    if self._params is not None:
+    if self._params is not None and self._params is not False:
       try:
         self._params.put("AccelPersonality", self._personality)
       except Exception:
