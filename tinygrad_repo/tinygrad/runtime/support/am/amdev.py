@@ -220,7 +220,9 @@ class AMDev:
       self.reg("regSCRATCH_REG5").write(self.psp.tmr_size) # scratch registers are writable after GFX initialization
       self.reg("regSCRATCH_REG7").write(AMDev.Version)
       self.reg("regSCRATCH_REG6").write(1) # set initialized state.
-      if (max_power:=getenv("AM_POWER_LIMIT", 0.0)) > 0: self.smu.set_power_limit(max_power)
+      if (max_power:=getenv("AM_POWER_LIMIT", 0.0)) > 0:
+        try: self.smu.set_power_limit(max_power)
+        except Exception as e: print(f"am {self.devfmt}: set power limit {max_power}W failed: {e!r}", flush=True)
       levels, perf = {"auto": None, "high": -1, "low": 0}, getenv("AM_PERF_LEVEL", "auto" if max_power > 0 else "high")
       assert perf in levels, f"AM_PERF_LEVEL must be one of {list(levels)}, got {perf!r}"
       self.smu.set_clocks(level=levels[perf])

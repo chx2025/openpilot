@@ -11,6 +11,7 @@ from functools import partial
 import gc
 import os
 os.environ['GMMU'] = '0'
+os.environ.setdefault('AM_POWER_LIMIT', '100')  # chestnut eGPU PPT 上限(W)，点烟器供电保护
 from tinygrad.device import Device
 import numpy as np
 import threading
