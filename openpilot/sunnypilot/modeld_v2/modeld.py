@@ -323,15 +323,20 @@ def main(demo=False):
     loader.start()
     loader.join(BIG_MODEL_TIMEOUT)
     model = big_model
-    if model is None and not params.get_bool("ChestnutRetry"):
-      # a crank can cut the chestnut power during the load, retry once with an onroad cycle
-      cloudlog.error("big model load failed, cycling onroad to retry")
-      params.put_bool("ChestnutRetry", True)
-      params.put_bool("OnroadCycleRequested", True)
+    if model is None:
+      # big model failed to load (e.g. eGPU power/resource issue), fall straight back to the small model
+      cloudlog.error("big model load failed, falling back to small model")
+      params.put_bool("ChestnutActive", False)
     else:
-      params.put_bool("ChestnutActive", model is not None)
+      params.put_bool("ChestnutActive", True)
 
   small_model = ModelState(cam_w=cam_w, cam_h=cam_h, chestnut=False) if model is None or CHESTNUT else None
+  if small_model is not None:
+    # warm up the small model so it can take over instantly when the big model fails at load or runtime
+    try:
+      small_model.warmup()
+    except Exception:
+      cloudlog.exception("small model warmup failed")
   if model is None:
     model = small_model
   params.put_bool("ChestnutLoading", False)
