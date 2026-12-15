@@ -189,6 +189,13 @@ class Controls:
     pid_accel_limits = self.CI.get_pid_accel_limits(self.CP, CS.vEgo, CS.vCruise * CV.KPH_TO_MS)
     actuators.accel = float(self.LoC.update(CC.longActive, CS, long_plan.aTarget, long_plan.shouldStop, pid_accel_limits))
 
+    # dp(2026-12-15): 踩油門掛起後，松油門恢復時用 ramp 讓加速度 0→正常值平滑漸入，
+    # 避免「前車很近時 a_target 是大負值 → 恢復瞬間滿額煞車」的頓挫。
+    # ramp=1 時無影響；ramp<1 時把最終加速度（含煞車）等比縮小，讓接管平滑過渡。
+    ramp = self.gas_long_cancel.ramp
+    if ramp < 1.0:
+      actuators.accel *= ramp
+
     # Steering PID loop and lateral MPC
     # Reset desired curvature to current to avoid violating the limits on engage
     if self.sm.valid['lateralManeuverPlan']:

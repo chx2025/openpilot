@@ -75,6 +75,8 @@
   GasLongCancel            BOOL  默认 "1"（dp 2026-10-20 改为默认开启）。1 = 开启本功能。
   GasLongCancelResumeMs    INT   默认 "200"（dp 2026-10-20：松油门 0.2 s 后恢复）。
                                  松油门后恢复纵向的等待时间（ms）；0 = 当帧立即接管。
+  GasLongCancelRampMs      INT   默认 "800"（dp 2026-12-15 新增）。
+                                 松油门恢复后，纵向加速度 0→正常值的渐入时长（ms）；0 = 关闭渐入。
 
 ⚠️ `Params.get_bool()` 对**未设置**的键返回 False 而**不走 default_value 回退**
   （gas_override.py 里已经踩过这个坑），所以本模块统一用
@@ -92,6 +94,10 @@ GAS_LONG_CANCEL_ENABLE: bool = True
 GAS_LONG_CANCEL_PARAM_KEY: str = "GasLongCancel"
 # 恢复延时（INT，单位 ms）。默认 "200" = 松油门 0.2 s 后接管（dp 2026-10-20 需求）。声明见 common/params_keys.h。
 GAS_LONG_CANCEL_RESUME_PARAM_KEY: str = "GasLongCancelResumeMs"
+# 恢复渐入时长（INT，单位 ms）。默认 "800" = 松油门恢复后，纵向加速度从 0 平滑渐入到正常值，
+# 用 0.8 s 的线性 ramp 过渡，避免「前车很近时 a_target 是大负值，恢复瞬间直接满额刹车」。
+# 0 = 关闭渐入（回到原来「松油门立即满额接管」的行为）。声明见 common/params_keys.h。
+GAS_LONG_CANCEL_RAMP_PARAM_KEY: str = "GasLongCancelRampMs"
 # 参数轮询周期（s）：1 Hz，拨开关后约 1 s 内生效，**不需要重启**。
 GAS_LONG_CANCEL_PARAMS_PERIOD_S: float = 1.0
 
@@ -102,6 +108,13 @@ GAS_LONG_CANCEL_RESUME_S: float = 0.2
 # 参数允许范围（夹取，防止手写参数把控制流卡死）
 GAS_LONG_CANCEL_RESUME_S_MIN: float = 0.0
 GAS_LONG_CANCEL_RESUME_S_MAX: float = 5.0
+
+# 恢复渐入时长（秒）。★ 这里只是「参数读不到时的兜底值 + 首帧种子」；
+# 实际生效值来自 GasLongCancelRampMs（声明里默认 "800" ⇒ 0.8 s）。
+GAS_LONG_CANCEL_RAMP_S: float = 0.8
+# 参数允许范围（夹取）
+GAS_LONG_CANCEL_RAMP_S_MIN: float = 0.0
+GAS_LONG_CANCEL_RAMP_S_MAX: float = 5.0
 
 # ==== 诊断 ==================================================================
 # 探针开关（关掉后模块行为逐位不变，只是不打日志）。
@@ -114,6 +127,7 @@ PHASE_OFF = "off"        # 未开启：代码级关闭 / 参数为 0 / engaged=F
 PHASE_READY = "ready"    # 已开启且 engaged，但没在挂起 —— 纵向正常交给原逻辑
 PHASE_HELD = "held"      # 正踩着油门 ⇒ 挂起中（longActive 被压掉）
 PHASE_WAIT = "wait"      # 已松油门，恢复倒计时中 ⇒ 仍挂起
+PHASE_RAMP = "ramp"      # 松油门倒计时走完 ⇒ 纵向已恢复，但加速度正在 0→1 渐入中
 
 
 class GasLongCancel:
@@ -132,6 +146,7 @@ class GasLongCancel:
     self._params = params
     self.enabled = GAS_LONG_CANCEL_ENABLE if enabled is None else bool(enabled)
     self.resume_frames = self._frames_from_s(GAS_LONG_CANCEL_RESUME_S)
+    self.ramp_frames = self._frames_from_s(GAS_LONG_CANCEL_RAMP_S)
     self._param_t = -GAS_LONG_CANCEL_PARAMS_PERIOD_S   # 第一帧就立刻读一次
     self._param_note = None                            # 参数变化待播报（延迟到下次输出）
     self._log_next_t = 0.0
@@ -144,6 +159,13 @@ class GasLongCancel:
     self.prev_gas = False
     self.suspended = False    # 对外输出：True ⇒ 应当把 longActive 压成 False
     self.phase = PHASE_OFF
+
+    # ---- 恢复渐入（ramp）----
+    # ramp = 0.0 表示「纵向加速度应被压到 0」，1.0 表示「完全交给原逻辑」。
+    # 挂起期间 ramp=0；松油门恢复后，ramp 在 ramp_frames 帧内线性 0→1 爬升，
+    # 让 actuators.accel 从 0 平滑过渡到正常值（避免前车近时恢复瞬间满额刹车）。
+    self.ramp = 1.0
+    self.ramp_timer = 0       # 渐入剩余帧数
 
     # ---- 诊断计数（跨会话累计，便于日志里一眼看出"踩了多少脚"）----
     self.n_suspend = 0   # 武装次数（= 踩下油门的次数）
@@ -215,6 +237,21 @@ class GasLongCancel:
       seconds = self._to_float(ms, GAS_LONG_CANCEL_RESUME_S * 1000.0) / 1000.0
       self.resume_frames = self._frames_from_s(seconds)
 
+    try:
+      ramp_ms = self._params.get(GAS_LONG_CANCEL_RAMP_PARAM_KEY)
+    except Exception:
+      return
+    if ramp_ms is None:
+      try:
+        self._params.put(GAS_LONG_CANCEL_RAMP_PARAM_KEY,
+                         int(round(GAS_LONG_CANCEL_RAMP_S * 1000.0)))
+      except Exception:
+        pass
+    else:
+      ramp_seconds = self._to_float(ramp_ms, GAS_LONG_CANCEL_RAMP_S * 1000.0) / 1000.0
+      ramp_seconds = min(max(ramp_seconds, GAS_LONG_CANCEL_RAMP_S_MIN), GAS_LONG_CANCEL_RAMP_S_MAX)
+      self.ramp_frames = int(round(ramp_seconds / DT_CTRL))
+
   # --------------------------------------------------------------------------
   def update(self, gas_pressed: bool, engaged: bool, v_ego: float = 0.0, a_ego: float = 0.0) -> bool:
     """每帧调用一次（controlsd 的 100 Hz 主循环）。
@@ -224,6 +261,10 @@ class GasLongCancel:
     :param v_ego:       仅用于日志
     :param a_ego:       仅用于日志
     :return:            True ⇒ 本帧应把 CC.longActive 压成 False
+
+    额外输出 `self.ramp`（0.0~1.0）：挂起期间为 0，松油门恢复后在 ramp_frames 帧内
+    线性爬升到 1.0。controlsd 用它缩放 actuators.accel，实现加速度 0→正常值的平滑渐入，
+    避免「前车近时 a_target 大负值 → 恢复瞬间满额刹车」。
     """
     now = time.monotonic()
     self._frame += 1
@@ -243,6 +284,9 @@ class GasLongCancel:
       self.timer = 0
       self.suspended = False
       self.phase = PHASE_OFF
+      # 未 engaged 时 ramp 直接回满：纵向能不能回来由 CC.enabled 决定，本模块不截胡。
+      self.ramp = 1.0
+      self.ramp_timer = 0
       self._maybe_log(now, gas, engaged, v_ego, a_ego)
       return False
 
@@ -259,20 +303,44 @@ class GasLongCancel:
         self.timer = self.resume_frames
         self.suspended = True
         self.phase = PHASE_HELD
+        self.ramp = 0.0          # 挂起期间加速度恒压到 0
+        self.ramp_timer = 0
       elif self.timer > 0:
         self.timer -= 1
         self.suspended = True
         self.phase = PHASE_WAIT
+        self.ramp = 0.0          # 恢复倒计时中仍压 0
+        self.ramp_timer = 0
       else:
         # 倒计时走完 ⇒ 恢复纵向。LoC / long_pid 的积分器已在挂起期间被 reset 过，
         # 这里是"从零重新接管"，不带挂起期的累积量。
+        # dp(2026-12-15)：恢复后不直接满额接管，而是用 ramp 让加速度 0→1 渐入，
+        # 避免「前车很近时 a_target 大负值 → 恢复瞬间满额刹车」的顿挫。
         self.armed = False
         self.suspended = False
         self.n_resume += 1
-        self.phase = PHASE_READY
+        if self.ramp_frames > 0:
+          self.ramp_timer = self.ramp_frames
+          self.ramp = 0.0
+          self.phase = PHASE_RAMP
+        else:
+          # 渐入时长被配成 0 ⇒ 回到原来的「松油门立即满额接管」
+          self.ramp = 1.0
+          self.ramp_timer = 0
+          self.phase = PHASE_READY
     else:
       self.suspended = False
-      self.phase = PHASE_READY
+      # 未武装（从未踩油门，或已恢复完成）时，若还在 ramp 渐入期则继续推进，否则回满。
+      if self.ramp_timer > 0:
+        self.ramp_timer -= 1
+        self.ramp = 1.0 - (self.ramp_timer / max(self.ramp_frames, 1))
+        self.phase = PHASE_RAMP
+        if self.ramp_timer <= 0:
+          self.ramp = 1.0
+          self.phase = PHASE_READY
+      else:
+        self.ramp = 1.0
+        self.phase = PHASE_READY
 
     self._maybe_log(now, gas, engaged, v_ego, a_ego)
     return self.suspended
@@ -301,7 +369,9 @@ class GasLongCancel:
     prefix = f"{note} " if note else ""
     msg = (f"{prefix}[GasLongCancel] phase={self.phase} gas={int(gas)} armed={int(self.armed)} "
            f"on={int(bool(self.enabled))} eng={int(bool(engaged))} t={self.timer} "
+           f"ramp={self.ramp:.2f} "
            f"resume_ms={int(round(self.resume_frames * DT_CTRL * 1000))} "
+           f"ramp_ms={int(round(self.ramp_frames * DT_CTRL * 1000))} "
            f"v={self._to_float(v_ego, 0.0):.1f} a={self._to_float(a_ego, 0.0):.2f} "
            f"n_susp={self.n_suspend} n_res={self.n_resume} n_dis={self.n_disarm}")
     self._emit(msg)

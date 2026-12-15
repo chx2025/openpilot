@@ -54,6 +54,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"GsmRoaming", {PERSISTENT, BOOL}},
     {"GasLongCancel", {PERSISTENT, BOOL, "1"}},
     {"GasLongCancelResumeMs", {PERSISTENT, INT, "200"}},
+    {"GasLongCancelRampMs", {PERSISTENT, INT, "800"}},
     {"HardwareSerial", {PERSISTENT, STRING}},
     {"HasAcceptedTerms", {PERSISTENT, STRING, "0"}},
     {"InstallDate", {PERSISTENT, TIME}},
