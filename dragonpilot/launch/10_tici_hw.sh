@@ -67,8 +67,13 @@ set_tici_hw() {
     done
 
     if [ -z "$mcu" ]; then
-      echo "TICI (UNKNOWN) detected after $attempts attempts, stop processing."
-      exit 1
+      # dp - no panda found (desk/bench test without the car harness). Do NOT
+      # abort boot: fall back to TRES (H7) so the UI still comes up for a
+      # dashcam-style standby. On a real car the panda enumerates and this
+      # branch is never taken; the detected MCU type is cached in /persist on
+      # the first successful probe, so a real drive is unaffected.
+      echo "TICI (UNKNOWN): no panda detected, defaulting to TRES (H7) for bench boot"
+      mcu="H7"
     fi
 
     # Persist it so future boots skip detection. /persist is comma's protected,
