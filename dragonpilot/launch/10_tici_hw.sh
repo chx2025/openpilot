@@ -99,14 +99,18 @@ set_tici_hw() {
   fi
 }
 
-# Print F4 or H7, or nothing when no panda answers. A panda left in the ST bootloader (DFU) doesn't
-# show up as a panda, but the bootloader reports its flash layout, which tells the two apart. pandad
-# recovers it from there.
+# Print F4 or H7, or nothing when no panda answers.
+#
+# dp - the C3's internal panda is on SPI (/dev/spidev0.0), NOT USB, and speaks the
+# bare SPI protocol implemented in the in-tree `panda` package (SLAVE_READY/ACK/NACK).
+# The legacy `panda_tici` package uses the old SYNC/HACK/DACK SPI framing (and pulls
+# in usb1) which no longer matches the C3 panda firmware, so it fails "failed to
+# connect to panda" every time and the probe always falls back to H7. Use `panda`
+# and get_type(): HW_TYPE_TRES -> H7, HW_TYPE_RED_PANDA -> F4.
 read_panda_mcu() {
   # dp - launch hooks run before /usr/local/venv/bin is on PATH, so "python" is not
   # found and every probe fails instantly -> 15 x sleep 3 of dead waiting. Use the
-  # venv interpreter explicitly and fall back to python3. Both print "McuType.F4" or
-  # "McuType.H7"; anything else (or a failure) yields nothing -> treated as UNKNOWN.
+  # venv interpreter explicitly and fall back to python3.
   local py=""
   for c in "/usr/local/venv/bin/python3" "/data/openpilot/.venv/bin/python3" "python3"; do
     command -v "$c" >/dev/null 2>&1 && { py="$c"; break; }
@@ -114,18 +118,21 @@ read_panda_mcu() {
   [ -n "$py" ] || return 0
 
   case "$(timeout -k 1s 10s "$py" -c '
-from panda_tici import Panda, PandaDFU
+import sys; sys.path.insert(0, "/data/openpilot")
+from panda import Panda
 try:
   p = Panda(cli=False)
-  print(p.get_mcu_type())
+  t = p.get_type()
   p.close()
+  if t == Panda.HW_TYPE_TRES:
+    print("H7")
+  elif t == Panda.HW_TYPE_RED_PANDA:
+    print("F4")
 except Exception:
-  if PandaDFU.usb_list():
-    with PandaDFU(PandaDFU.usb_list()[0]) as dfu:
-      print(dfu.get_mcu_type())
+  pass
 ' 2>/dev/null)" in
-    *McuType.F4*) echo "F4" ;;
-    *McuType.H7*) echo "H7" ;;
+    F4) echo "F4" ;;
+    H7) echo "H7" ;;
   esac
 }
 
