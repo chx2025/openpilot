@@ -262,6 +262,16 @@ set_aux_panda() {
   local mode="/sys/devices/platform/soc/a600000.ssusb/mode"
   [ -e "$mode" ] || return 0
 
+  # dp - egpu: the aux USB-C port also carries the eGPU dock (ASM2464, 3801). When a big
+  # model is picked keep it in host mode so the dock enumerates and holds its SuperSpeed
+  # (5G) link; echoing "none" here severs an already-enumerated link (dmesg 'usb 4-1:
+  # USB disconnect') and the dock falls back to a starved 480/12 Mbps. From chx2025
+  # dpegpu02 commit b716bcb.
+  if [ -s /data/params/d/dp_dev_big_model ]; then
+    echo host | sudo tee "$mode" >/dev/null 2>&1
+    return 0
+  fi
+
   echo "Checking for aux panda (switching USB-C port to host mode)..."
   echo host | sudo tee "$mode" >/dev/null 2>&1
   for _ in $(seq 1 6); do          # ~3s budget; aux enumerated in ~1-2s in testing
@@ -269,6 +279,11 @@ set_aux_panda() {
     fix_panda_usb_perms
     if [ "$(lsusb 2>/dev/null | grep -c 'comma.ai panda')" -ge 2 ]; then
       echo "aux panda detected (USB host mode kept)"
+      return 0
+    fi
+    # dp - egpu: keep host mode while the eGPU dock (3801:0001/0002) is present, it shares this port
+    if lsusb 2>/dev/null | grep -qiE '3801:0001|3801:0002'; then
+      echo "eGPU dock detected (USB host mode kept)"
       return 0
     fi
   done
