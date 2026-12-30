@@ -198,6 +198,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"dp_lat_blendful_ratio", {PERSISTENT, INT, "100"}},
     {"dp_toyota_tss2_smooth", {PERSISTENT, BOOL, "0"}},
     {"dp_dev_big_model", {PERSISTENT, STRING}},
+    {"dp_dev_big_model_last", {PERSISTENT, STRING}},
     {"dp_dev_big_model_request", {CLEAR_ON_MANAGER_START, JSON}},
     {"dp_dev_big_model_status", {CLEAR_ON_MANAGER_START, JSON}},
     // dp - osm_mapd / gps_ins_fuser (names from Candy0707/openpilot Candy-OSM; the Go binary reads and writes these files directly)
