@@ -46,11 +46,7 @@ set_tici_hw() {
       # Only the internal panda exists here: the aux USB-C port isn't switched to
       # host mode until after this runs (see set_aux_panda), so a plain connect is
       # unambiguous - there is exactly one panda to read.
-      case "$(python -c "from panda_tici import Panda; p = Panda(cli=False); print(p.get_mcu_type()); p.close()" 2>/dev/null)" in
-        *McuType.F4*) cur="F4" ;;
-        *McuType.H7*) cur="H7" ;;
-        *)            cur="" ;;
-      esac
+      cur="$(read_panda_mcu)"
 
       if [ -n "$cur" ] && [ "$cur" = "$last" ]; then
         count=$((count + 1))
@@ -67,12 +63,13 @@ set_tici_hw() {
     done
 
     if [ -z "$mcu" ]; then
-      # dp - no panda found (desk/bench test without the car harness). Do NOT
-      # abort boot: fall back to TRES (H7) so the UI still comes up for a
-      # dashcam-style standby. On a real car the panda enumerates and this
-      # branch is never taken; the detected MCU type is cached in /persist on
-      # the first successful probe, so a real drive is unaffected.
-      echo "TICI (UNKNOWN): no panda detected, defaulting to TRES (H7) for bench boot"
+      # dp - no panda found (desk/bench test without the car harness). Keep booting so
+      # the UI, settings, updates and SSH all work: default to TRES (H7) for the UI to
+      # come up, but also set TICI_PANDA_UNKNOWN=1 so pandad stays off (process_config.py
+      # skips it) - the H7 pandad would put an F4 panda into DFU and can't get it out.
+      # Nothing is cached, so a real car re-detects on the next boot.
+      echo "TICI (UNKNOWN): no panda detected, defaulting to TRES (H7) for bench boot (pandad disabled)"
+      export TICI_PANDA_UNKNOWN=1
       mcu="H7"
     fi
 
@@ -96,6 +93,27 @@ set_tici_hw() {
     export TICI_TRES=1
   fi
 }
+
+# Print F4 or H7, or nothing when no panda answers. A panda left in the ST bootloader (DFU) doesn't
+# show up as a panda, but the bootloader reports its flash layout, which tells the two apart. pandad
+# recovers it from there.
+read_panda_mcu() {
+  case "$(timeout -k 1s 10s python -c '
+from panda_tici import Panda, PandaDFU
+try:
+  p = Panda(cli=False)
+  print(p.get_mcu_type())
+  p.close()
+except Exception:
+  if PandaDFU.usb_list():
+    with PandaDFU(PandaDFU.usb_list()[0]) as dfu:
+      print(dfu.get_mcu_type())
+' 2>/dev/null)" in
+    *McuType.F4*) echo "F4" ;;
+    *McuType.H7*) echo "H7" ;;
+  esac
+}
+
 # dp - take the comma three's internal USB hub out of reset (HUB_RST_N, GPIO 30, active low).
 # AGNOS did this at every boot (gpio.sh: "gpio $HUB_RST_N 1") up to 20.3. 20.4 moved the GPIO
 # setup into boot.sh and dropped pin 30 (agnos-builder a4206e4, #719; no reason is given there).

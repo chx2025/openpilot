@@ -265,7 +265,8 @@ def verify_agnos_update(manifest_path: str, target_slot_number: int) -> bool:
 import base64
 def restore_partitions(partitions):
   with open(base64.b64decode("L3N5cy9maXJtd2FyZS9kZXZpY2V0cmVlL2Jhc2UvbW9kZWw=").decode('utf-8')) as f:
-    if f.read().strip('\x00').split('comma ')[-1] == 'tizi':
+    # only the comma three (tici) needs its own partitions: the comma 3X (tizi) and the comma four (mici) use the manifest as is
+    if 'tici' not in f.read():
       return partitions
 
   partition_name_to_use = {'abl', 'boot'}
@@ -281,9 +282,13 @@ def restore_partitions(partitions):
 
     partitions_to_keep = { p['name']: p for p in tici_partitions if p.get('name') in partition_name_to_use }
 
-  except (FileNotFoundError, json.JSONDecodeError) as e:
-    print(f"Warning: Could not load TICI partition data from {agnos_tici_path}. Error: {e}")
-    return partitions
+  except (OSError, ValueError) as e:
+    raise RuntimeError(f"Could not load the comma three partitions from {agnos_tici_path}, not flashing: {e}") from e
+
+  # never fall back to the comma 3X/four abl and boot, the comma three may not boot with them
+  missing = partition_name_to_use - partitions_to_keep.keys()
+  if missing:
+    raise RuntimeError(f"{agnos_tici_path} has no {sorted(missing)}, not flashing")
 
   return [partitions_to_keep.get(p.get('name'), p) for p in partitions]
 

@@ -7,10 +7,12 @@ from openpilot.common.params import Params
 from openpilot.common.hardware import PC, COMMA_HARDWARE
 from openpilot.system.manager.process import PythonProcess, NativeProcess, DaemonProcess
 from openpilot.system.opview import common as opview_common
+from dragonpilot.selfdrive.gpsd.gps_status import offroad_gps
 
 WEBCAM = os.getenv("USE_WEBCAM") is not None
 
 TICI_DOS = "TICI_DOS" in os.environ
+TICI_PANDA_UNKNOWN = "TICI_PANDA_UNKNOWN" in os.environ  # dp - see dragonpilot/launch/10_tici_hw.sh
 LITE = os.getenv("LITE") is not None
 
 def driverview(started: bool, params: Params, CP: car.CarParams) -> bool:
@@ -33,7 +35,8 @@ def ublox(started: bool, params: Params, CP: car.CarParams) -> bool:
   use_ublox = ublox_available()
   if use_ublox != params.get_bool("UbloxAvailable"):
     params.put_bool("UbloxAvailable", use_ublox, block=True)
-  return started and use_ublox
+  # dp - OSM/E2E: also for up to 10 min offroad, until there is a fix
+  return use_ublox and (offroad_gps(started, params) or started)
 
 def joystick(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started and params.get_bool("JoystickDebugMode")
@@ -118,7 +121,8 @@ procs = [
   PythonProcess("deleter", "openpilot.system.loggerd.deleter", always_run),
   PythonProcess("dmonitoringd", "openpilot.selfdrive.monitoring.dmonitoringd", driverview, enabled=(WEBCAM or not PC) and not LITE),
   PythonProcess("qcomgpsd", "openpilot.system.qcomgpsd.qcomgpsd", qcomgps, enabled=COMMA_HARDWARE),
-  PythonProcess("pandad", "openpilot.selfdrive.pandad.pandad" if not TICI_DOS else "dragonpilot.selfdrive.pandad_tici.pandad", always_run),
+  PythonProcess("pandad", "openpilot.selfdrive.pandad.pandad" if not TICI_DOS else "dragonpilot.selfdrive.pandad_tici.pandad", always_run,
+                enabled=not TICI_PANDA_UNKNOWN),
   PythonProcess("paramsd", "openpilot.selfdrive.locationd.paramsd", only_onroad),
   PythonProcess("lagd", "openpilot.selfdrive.locationd.lagd", only_onroad),
   PythonProcess("ubloxd", "openpilot.system.ubloxd.ubloxd", ublox, enabled=COMMA_HARDWARE),

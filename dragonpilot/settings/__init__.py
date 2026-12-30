@@ -53,6 +53,7 @@ SECTION_ORDER = [
   "Longitudinal",
   "UI",
   "Device",
+  "OSM/E2E",  # own page, opened with the button next to LBM
   "EGPU",  # dp - big models; its own panel on the device, below dp
   # Upstream openpilot toggle mirrors (dashy-only, gated by `condition: "DASHY"`).
   "Openpilot",
@@ -74,7 +75,7 @@ _UI_REQUIRED_KEYS = {"section", "key", "type", "title"}
 _KNOWN_ITEM_KEYS = _UI_REQUIRED_KEYS | {
   # UI-side optional fields
   "description", "default", "min_val", "max_val", "step", "suffix",
-  "special_value_text", "options", "brands", "condition",
+  "special_value_text", "options", "width", "brands", "condition",
   "depends_on", "param_name", "callback",
   # Setting a needs_restart param also writes OnroadCycleRequested on save
   # (dashy), mirroring upstream's TogglesLayout. Behavioral only — ignored by
@@ -88,6 +89,8 @@ _KNOWN_ITEM_KEYS = _UI_REQUIRED_KEYS | {
   # text_input_item: text field that POSTs typed value to the named action endpoint.
   # action_item: button that POSTs to the named action endpoint with no payload.
   "action",
+  # Toggle with an extra button that opens the page of another section (osm_panel.py, js/osm_panel.js).
+  "open_page",
   # Param-storage fields (consumed by generate_settings.py, ignored by UI)
   "flags", "param_type",
   # Exposes this param to a consumer, via a table generate_dp_params.py writes at

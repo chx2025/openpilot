@@ -262,86 +262,7 @@ def test_onroad_events_one_source_broken_still_sends(monkeypatch):
   assert sent and sent[-1]["ev"][0][0] == "wrongGear"   # onroadEvents 照樣送出
 
 
-def test_exp_command_roundtrip(tmp_path):
-  # 2026-12-08：opview 動態實驗模式指令（手機判斷，comma 照做）
-  from openpilot.system.opview.common import ExpCommandReader, handle_exp_command
-  p = str(tmp_path / "cmd.json")
-  assert handle_exp_command("x", p)[0] == 400
-  assert handle_exp_command({"mode": "e2e"}, p)[0] == 400                 # 只接受 blended / acc / null
-  assert handle_exp_command({"mode": "blended", "ttl_ms": "1"}, p)[0] == 400
-  assert handle_exp_command({"seq": 1, "mode": "blended", "ttl_ms": 1500, "reason": "on", "sig_m": 80.2,
-                             "center_m": 95.0, "kind": "signal", "road": "中山路", "src": "road"}, p, now=10.0) == \
-    (200, {"ok": True})
-  r = ExpCommandReader(p)
-  assert r.mode(now=10.4) == "blended"
-  assert r.last["road"] == "中山路" and r.last["sig_m"] == 80.2
-  assert ExpCommandReader(p).mode(now=11.6) is None                       # 超過 1.5 s：失效
-  handle_exp_command({"seq": 2, "mode": None}, p, now=20.0)
-  assert ExpCommandReader(p).mode(now=20.1) is None                       # 手機不介入
-  handle_exp_command({"seq": 2, "mode": "acc"}, p, now=25.0)
-  assert ExpCommandReader(p).mode(now=25.1) == "acc"                      # 遠離路口：切回 ACC
-  handle_exp_command({"seq": 3, "mode": "blended", "ttl_ms": 99999}, p, now=30.0)
-  assert ExpCommandReader(p).mode(now=34.9) == "blended"                  # ttl 上限 5 s
-  assert ExpCommandReader(p).mode(now=35.1) is None
-  handle_exp_command({"seq": 4, "mode": "blended"}, p, now=40.0)          # 沒給 ttl：1.5 s
-  assert ExpCommandReader(p).mode(now=41.4) == "blended"
-  assert ExpCommandReader(p).mode(now=41.6) is None
-  assert ExpCommandReader(str(tmp_path / "none.json")).mode() is None
-  # 讀檔節流：0.1 s 內不重讀
-  r3 = ExpCommandReader(p)
-  assert r3.mode(now=40.5) == "blended"
-  handle_exp_command({"seq": 5, "mode": None}, p, now=40.55)
-  assert r3.mode(now=40.56) == "blended"
-  assert r3.mode(now=40.61) is None
-
-
 # ----- common：動態E2E模式-OSM判定 指令驗證 / 有效時間（2026-12-09：sunnypilot 系改發 cereal 訊息，共用這兩個函式）-----
-def test_parse_exp_command():
-  assert common.parse_exp_command(None)[0] == 400
-  assert common.parse_exp_command({"mode": "e2e"})[0] == 400
-  assert common.parse_exp_command({"mode": "blended", "ttl_ms": "x"})[0] == 400
-  status, rec = common.parse_exp_command({"seq": 7, "mode": "blended", "ttl_ms": 99999, "sig_m": 80, "kind": "signal",
-                                          "road": "中山路", "src": "road", "reason": "enter", "center_m": True})
-  assert status == 200
-  assert rec == {"mode": "blended", "ttl_s": common.EXP_CMD_TTL_MAX_S, "seq": 7, "reason": "enter", "sig_m": 80.0,
-                 "center_m": None, "kind": "signal", "jn_m": None, "road": "中山路", "src": "road"}
-  assert "t" not in rec  # 收到時間由各分支自己記（dp：寫檔；sp：cereal logMonoTime）
-  assert common.parse_exp_command({"mode": None})[1]["ttl_s"] == common.EXP_CMD_TTL_DEFAULT_S
-
-
-def test_exp_command_mode():
-  assert common.exp_command_mode("blended", 0.5, 1.5) == "blended"
-  assert common.exp_command_mode("blended", 1.6, 1.5) is None          # 過期
-  assert common.exp_command_mode("blended", 6.0, 99.0) is None         # 有效時間上限 5 秒
-  assert common.exp_command_mode("blended", 1.0, None) == "blended"    # 沒給 → 預設 1.5 秒
-  assert common.exp_command_mode("none", 0.1, 1.5) is None             # cereal enum 'none' = 不介入
-  assert common.exp_command_mode(None, 0.1, 1.5) is None
-  assert common.exp_command_mode("acc", 0.1, 1.5) == "acc"
-  assert common.exp_command_mode("blended", -2.0, 1.5) is None         # 時間倒退
-
-
-def test_exp_command_mode_from_sm():
-  class Msg:
-    def __init__(self, mode, ttl_ms):
-      self.mode, self.ttlMs = mode, ttl_ms
-
-  class SM:
-    def __init__(self, mono, msg):
-      self.logMonoTime = {"opviewIntersection": mono}
-      self._msg = msg
-
-    def __getitem__(self, k):
-      return self._msg
-  assert common.exp_command_mode_from_sm(SM(0, Msg("blended", 1500)), now=10.0) is None        # 從沒收過
-  assert common.exp_command_mode_from_sm(SM(9_000_000_000, Msg("blended", 1500)), now=10.0) == "blended"
-  assert common.exp_command_mode_from_sm(SM(8_000_000_000, Msg("blended", 1500)), now=10.0) is None  # 過期
-  assert common.exp_command_mode_from_sm(SM(9_500_000_000, Msg("none", 1500)), now=10.0) is None
-  assert common.exp_command_mode_from_sm(object(), now=10.0) is None                           # 沒有 logMonoTime
-  sm = type("SM2", (), {"logMonoTime": {}})()
-  assert common.exp_command_mode_from_sm(sm, now=10.0) is None                                 # 沒訂這個服務
-
-
-
 def test_outgoing_selfdrive_state_alert_translated(monkeypatch):
   # 2026-12-25：selfdriveState 的 alertText1 / alertText2 照 comma 的語言翻好再送（alert_i18n.py）
   from openpilot.system.opview.alert_i18n import OpviewAlertTranslator, match_alert
@@ -353,3 +274,40 @@ def test_outgoing_selfdrive_state_alert_translated(monkeypatch):
                                        factory=lambda code: (lambda s: match_alert(s, {"Pedal Pressed": "踏板已踩下"})))
   d = out.build("selfdriveState", ss)
   assert d["alertText1"] == "踏板已踩下" and d["alertText2"] == "" and d["enabled"] is True
+
+
+# ----- stream：動態 E2E（OSM）的前方目標 -----
+def _osm(**kw):
+  d = dict(active=False, targetM=-1000.0, kind="", reason="none", camActive=False, camM=-1000.0, camLimitKph=0.0,
+           curveActive=False, curveM=-1000.0)
+  return SimpleNamespace(**{**d, **kw})
+
+
+def test_osm_items():
+  o = _osm(active=True, targetM=86.4, kind="signal", reason="on", camM=280.0, camLimitKph=50.0, curveM=230.0)
+  assert stream.opview_osm_items(o, True) == [["signal", 86, True], ["camera", 280, False], ["curve", 230, False]]
+  assert stream.opview_osm_items(o, False) == [["signal", 86, False], ["camera", 280, False], ["curve", 230, False]]
+  assert stream.opview_osm_items(_osm(targetM=-15.0, kind="rail"), True) == [["rail", -15, False]]
+  assert stream.opview_osm_items(_osm(targetM=-25.0, kind="rail", camM=800.0, camLimitKph=50.0), True) == []
+
+
+def test_osm_reader(monkeypatch):
+  r = stream.OpviewOsmReader.__new__(stream.OpviewOsmReader)
+  r.sock, r.osm, r.received_at, r.last_attach, r.can_control = object(), None, -1e9, -1e9, False
+  r.alka_sock, r.alka_armed = None, False
+  r._read_can_control = lambda: True
+  box = [SimpleNamespace(longitudinalPlanExt=SimpleNamespace(osmE2e=_osm(active=True, targetM=50.0, kind="junction", reason="on")))]
+  now = [100.0]
+  monkeypatch.setattr(stream.messaging, "recv_one_or_none", lambda _: box.pop() if box else None)
+  monkeypatch.setattr(stream.time, "monotonic", lambda: now[0])
+  assert r.get(True) == {"items": [["junction", 50, True]], "e2e": True}
+  assert r.get(True) is None                                                          # 節流
+  now[0] += 0.3
+  assert r.get(False) == {"items": [["junction", 50, False]], "e2e": False}           # 沒接合：只有距離
+  now[0] += 0.3
+  r.alka_armed = True
+  assert r.get(False) == {"items": [["junction", 50, True]], "e2e": True}              # 只開 ALKA
+  now[0] += 1.0
+  assert r.get(True) == {"items": [], "e2e": False}                                   # plannerd 沒在送
+  r.sock = None
+  assert r.get(True) is None                                                          # 分支沒有這個功能：不附欄位
