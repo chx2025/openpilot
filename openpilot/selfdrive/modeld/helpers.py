@@ -11,10 +11,15 @@ MODELS_DIR = Path(__file__).resolve().parent / 'models'
 
 def modeld_pkl_path(chestnut: bool):
   if chestnut:
-    # dp - the picked big model, compiled on this device (dragonpilot/selfdrive/modeld/big_model)
+    # dp - the picked big model, compiled on this device (dragonpilot/selfdrive/modeld/big_model).
+    # When none is selected yet, auto-pick a usable one so an eGPU that is present just works
+    # instead of falling back to the small model.
     model_id = big_model.ready_model()
     if model_id is None:
-      raise FileNotFoundError("no compiled big model is selected")
+      from openpilot.common.params import Params
+      model_id = big_model.auto_select(Params())
+    if model_id is None:
+      raise FileNotFoundError("no compiled big model is available")
     return big_model.pkl_path(model_id)
   return MODELS_DIR / 'driving_tinygrad.pkl'
 
@@ -45,5 +50,9 @@ def wait_for_chestnut(timeout: float = 10.) -> None:
     time.sleep(0.1)
 
 def chestnut_compiled() -> bool:
-  # dp - upstream answers this at release time; here it is whether the picked big model can drive
-  return big_model.ready_model() is not None
+  # dp - a big model can drive once any compiled one is available (selected or auto-picked). Without
+  # this an eGPU that is plugged in but has nothing selected would keep CHESTNUT=False and modeld
+  # would never even try the big model.
+  if big_model.ready_model() is not None:
+    return True
+  return big_model.auto_select() is not None

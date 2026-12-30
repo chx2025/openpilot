@@ -218,8 +218,11 @@ class ModelState:
     self.constant_inputs: dict[str, float] = {}
     if chestnut:
       model_id = big_model_store.ready_model()
-      assert model_id is not None
-      self.constant_inputs = big_model_store.compiled_info(model_id).get('input_values', {})
+      if model_id is None:
+        # dp - no model selected: auto-pick a usable one so a present eGPU drives a big model
+        # instead of silently falling back. load_oob below raises if nothing compiled exists.
+        model_id = big_model_store.auto_select()
+      self.constant_inputs = big_model_store.compiled_info(model_id).get('input_values', {}) if model_id else {}
       cloudlog.warning(f"big model {model_id}")
     jits = load_oob(modeld_pkl_path(chestnut), chestnut)
     self.model_device = jits['input_specs']['new_img'][2]

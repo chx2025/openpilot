@@ -177,6 +177,34 @@ def ready_model(params=None) -> str | None:
   return model_id if model_id is not None and compiled(model_id) else None
 
 
+def auto_select(params=None) -> str | None:
+  """Pick a usable big model when none is selected: with the eGPU connected modeld loads a big
+  model by itself instead of silently falling back to the small one. Prefer the built-in model
+  (no download/compile needed), then lat2v-2, then any other compiled model on disk. Returns the
+  picked id, or None when nothing compiled is available (small model stays in use)."""
+  if params is None:
+    from openpilot.common.params import Params
+    params = Params()
+
+  # already have a ready choice? keep it.
+  if ready_model(params) is not None:
+    return selected(params)
+
+  # built-in first: shipped precompiled, works the moment the eGPU is up.
+  if compiled(BUILTIN_ID):
+    params.put(SELECTED_PARAM, BUILTIN_ID, block=True)
+    return BUILTIN_ID
+
+  # then the models we know about, on disk and compiled.
+  if root().is_dir():
+    for model_id in (LAT2V2_ID, *(p.name for p in sorted(root().iterdir()) if p.is_dir() and valid_id(p.name) and p.name != LAT2V2_ID)):
+      if compiled(model_id):
+        params.put(SELECTED_PARAM, model_id, block=True)
+        return model_id
+
+  return None
+
+
 def on_disk(model_id: str) -> bool:
   return model_dir(model_id).is_dir()
 
