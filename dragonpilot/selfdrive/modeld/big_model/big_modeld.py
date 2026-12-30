@@ -41,6 +41,8 @@ def request(params: Params, action: str, model_id: str = "") -> None:
   if action == "select":
     if model_id:
       params.put(store.SELECTED_PARAM, model_id, block=True)
+      # dp - remember the manual pick so auto_select prefers it on the next boot
+      params.put(store.LAST_SELECTED_PARAM, model_id, block=True)
     else:
       params.remove(store.SELECTED_PARAM)
     return

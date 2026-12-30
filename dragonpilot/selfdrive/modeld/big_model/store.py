@@ -25,6 +25,7 @@ from openpilot.common.basedir import BASEDIR
 from openpilot.common.hardware import PC
 
 SELECTED_PARAM = "dp_dev_big_model"              # the picked model's id, empty = small model only
+LAST_SELECTED_PARAM = "dp_dev_big_model_last"    # the user's last manual pick; auto_select prefers it
 REQUEST_PARAM = "dp_dev_big_model_request"       # what the UI asks big_modeld to do
 STATUS_PARAM = "dp_dev_big_model_status"         # what big_modeld is doing
 
@@ -179,9 +180,9 @@ def ready_model(params=None) -> str | None:
 
 def auto_select(params=None) -> str | None:
   """Pick a usable big model when none is selected: with the eGPU connected modeld loads a big
-  model by itself instead of silently falling back to the small one. Prefer the built-in model
-  (no download/compile needed), then lat2v-2, then any other compiled model on disk. Returns the
-  picked id, or None when nothing compiled is available (small model stays in use)."""
+  model by itself instead of silently falling back to the small one. Prefer the user's last manual
+  pick, then the built-in model (no download/compile needed), then lat2v-2, then any other compiled
+  model on disk. Returns the picked id, or None when nothing compiled is available (small model)."""
   if params is None:
     from openpilot.common.params import Params
     params = Params()
@@ -190,7 +191,13 @@ def auto_select(params=None) -> str | None:
   if ready_model(params) is not None:
     return selected(params)
 
-  # built-in first: shipped precompiled, works the moment the eGPU is up.
+  # prefer the user's last manual pick, if it is still compiled on this checkout.
+  last = params.get(LAST_SELECTED_PARAM)
+  if valid_id(last) and compiled(last):
+    params.put(SELECTED_PARAM, last, block=True)
+    return last
+
+  # built-in next: shipped precompiled, works the moment the eGPU is up.
   if compiled(BUILTIN_ID):
     params.put(SELECTED_PARAM, BUILTIN_ID, block=True)
     return BUILTIN_ID
