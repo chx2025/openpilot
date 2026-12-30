@@ -20,7 +20,7 @@ set_tici_hw() {
 
   local cache="/persist/dp_dev_panda_mcu_type"
   local attempts=15 confirm=3         # give up after N reads; trust after M in a row
-  local mcu="" count=0 last="" cur cached
+  local mcu="" count=0 last="" cur cached detected=0
 
   # dp - chmod the panda node even on the cached fast path: skipping detection
   # must not skip the permission fix, or pandad is the only thing left to do it
@@ -57,6 +57,7 @@ set_tici_hw() {
 
       if [ -n "$cur" ] && [ "$count" -ge "$confirm" ]; then
         mcu="$cur"
+        detected=1
         break
       fi
       echo "panda MCU read='${cur:-UNKNOWN}' (confirmed $count/$confirm, attempt $attempt/$attempts)"
@@ -71,13 +72,17 @@ set_tici_hw() {
       echo "TICI (UNKNOWN): no panda detected, defaulting to TRES (H7) for bench boot (pandad disabled)"
       export TICI_PANDA_UNKNOWN=1
       mcu="H7"
+      detected=0    # dp - the H7 fallback is a guess, NOT a hardware fact: do not cache it
     fi
 
     # Persist it so future boots skip detection. /persist is comma's protected,
     # read-only partition, so flip it rw just for this one write (happens once per
     # device) and back to ro. The fast-path cat above reads fine on a ro mount, so
     # only the write needs this. Any failure here is non-fatal: re-detect next boot.
-    if sudo mount -o remount,rw /persist 2>/dev/null; then
+    # dp - only cache a *confirmed* F4/H7 read (detected=1); the H7 fallback above must
+    # not be cached, or the next boot trusts it and never re-detects a real F4 panda,
+    # leaving the car stuck on NO PANDA.
+    if [ "$detected" = "1" ] && sudo mount -o remount,rw /persist 2>/dev/null; then
       echo "$mcu" | sudo tee "$cache" >/dev/null 2>&1
       sudo mount -o remount,ro /persist 2>/dev/null
     fi
@@ -98,7 +103,17 @@ set_tici_hw() {
 # show up as a panda, but the bootloader reports its flash layout, which tells the two apart. pandad
 # recovers it from there.
 read_panda_mcu() {
-  case "$(timeout -k 1s 10s python -c '
+  # dp - launch hooks run before /usr/local/venv/bin is on PATH, so "python" is not
+  # found and every probe fails instantly -> 15 x sleep 3 of dead waiting. Use the
+  # venv interpreter explicitly and fall back to python3. Both print "McuType.F4" or
+  # "McuType.H7"; anything else (or a failure) yields nothing -> treated as UNKNOWN.
+  local py=""
+  for c in "/usr/local/venv/bin/python3" "/data/openpilot/.venv/bin/python3" "python3"; do
+    command -v "$c" >/dev/null 2>&1 && { py="$c"; break; }
+  done
+  [ -n "$py" ] || return 0
+
+  case "$(timeout -k 1s 10s "$py" -c '
 from panda_tici import Panda, PandaDFU
 try:
   p = Panda(cli=False)
