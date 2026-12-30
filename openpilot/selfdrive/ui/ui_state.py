@@ -81,6 +81,7 @@ class UIState:
         "controlsStateExt",
         "radarTracks", # dp - for dp_ui_lead
         "longitudinalPlanExt",  # dp - OSM/E2E labels
+        "chestnutGpuState",  # dp - eGPU power/temperature for the sidebar icon
       ]
     )
 
@@ -106,6 +107,8 @@ class UIState:
     self.chestnut_active: bool | None = None
     self.chestnut_loading: bool = False
     self.chestnut_alert: bool = False
+    self.chestnut_power: float = 0.   # dp - eGPU socket power in W (chestnutGpuState.powerDrawW)
+    self.chestnut_temp: float = 0.    # dp - eGPU hotspot temp in C (chestnutGpuState.tempC)
     self.usb_connected: bool = False
     self.usb_connected_ts: float | None = None
     self.usb_disconnected_ts: float | None = None
@@ -308,6 +311,11 @@ class UIState:
     self.chestnut_active = self.params.get("ChestnutActive")
     self.chestnut_loading = self.params.get_bool("ChestnutLoading")
     self.chestnut_alert = any(self.params.get(k) is not None for k, a in OFFROAD_ALERTS.items() if k.startswith("Offroad_Chestnut") and a["severity"] >= 0)
+    # dp - eGPU power/temperature, published by modeld's ChestnutGpuState while the big model drives
+    if self.sm.valid["chestnutGpuState"]:
+      gpu = self.sm["chestnutGpuState"]
+      self.chestnut_power = gpu.powerDrawW
+      self.chestnut_temp = gpu.tempC
     now = time.monotonic()
     if cable_connected():
       self.usb_disconnected_ts = None

@@ -180,6 +180,14 @@ class Sidebar(Widget):
     if chestnut_img is not None:
       tint = rl.Color(255, 255, 255, int(255 * chestnut_opacity))
       rl.draw_texture_ex(chestnut_img, chestnut_pos, 0.0, 1.0, tint)
+      # dp - eGPU power/temperature line under the icon while the big model drives
+      if ui_state.chestnut_state == ChestnutState.ACTIVE and ui_state.chestnut_power > 0:
+        sub = f"{ui_state.chestnut_power:.0f}W {ui_state.chestnut_temp:.0f}\u00b0C"
+        sub_size = 24
+        sub_w = measure_text_cached(sub, self._font_regular, sub_size)[0]
+        rl.draw_text_ex(self._font_regular, sub,
+                        rl.Vector2(HOME_BTN.x + (HOME_BTN.width - sub_w) / 2, HOME_BTN.y + HOME_BTN.height - 6),
+                        sub_size, 0, rl.Color(0, 210, 90, 255))
     elif self._qr.texture:
       scale = HOME_BTN.width / self._qr.texture.width
       pos = rl.Vector2(HOME_BTN.x, HOME_BTN.y)
