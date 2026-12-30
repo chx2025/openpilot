@@ -159,7 +159,7 @@ class BigModelLayout(Widget):
   def __init__(self):
     super().__init__()
     self._params = ui_state.params
-    self._data: dict = {"models": [], "selected": "", "offroad": False, "egpu": False, "powered": True, "busy": False, "waiting": False, "list_error": ""}
+    self._data: dict = {"models": [], "selected": "", "offroad": False, "egpu": False, "powered": True, "link_speed": None, "busy": False, "waiting": False, "list_error": ""}
     self._update_time = 0.
     self._rows: dict[str, ModelRow] = {}
     self._scroller = Scroller([], spacing=0, line_separator=True)
@@ -216,6 +216,8 @@ class BigModelLayout(Widget):
       return tr("The model list could not be updated, check the internet connection."), ORANGE
     if self._data["egpu"] and not self._data["powered"]:
       return tr("The eGPU has no power. Check its 12 V supply; compiling starts by itself once it has."), ORANGE
+    if self._data["egpu"] and self._data.get("link_speed") is not None and self._data["link_speed"] < 5000:
+      return tr("The eGPU link dropped to {} Mbps (needs 5000). Check the cable and connector.").format(self._data["link_speed"]), ORANGE
     if self._data["waiting"] and not self._data["egpu"]:
       return tr("Connect the eGPU to compile the downloaded model. The next one can be downloaded after that."), ORANGE
     if not self._data["egpu"]:

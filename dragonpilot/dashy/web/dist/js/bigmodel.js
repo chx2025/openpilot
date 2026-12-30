@@ -80,6 +80,7 @@
     if (!data.offroad) return [tr("Park the car and turn it off to change the big model."), "warn"];
     if (data.list_error) return [tr("The model list could not be updated, check the internet connection."), "warn"];
     if (data.egpu && !data.powered) return [tr("The eGPU has no power. Check its 12 V supply; compiling starts by itself once it has."), "warn"];
+    if (data.egpu && data.link_speed != null && data.link_speed < 5000) return [tr("The eGPU link dropped to {} Mbps (needs 5000). Check the cable and connector.").replace("{}", data.link_speed), "warn"];
     if (data.waiting && !data.egpu) return [tr("Connect the eGPU to compile the downloaded model. The next one can be downloaded after that."), "warn"];
     if (!data.egpu) return [tr("No eGPU found. Models can be downloaded, compiling starts once it is connected and has power."), "warn"];
     return [tr("eGPU connected. A change applies from the next drive."), "good"];

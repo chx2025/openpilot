@@ -85,7 +85,7 @@ def snapshot(params: Params) -> dict:
     row["actions"] = ["select"] if row["builtin"] else actions(state, row["on_disk"])
     rows.append(row)
   return {"models": rows, "selected": selected or "", "offroad": params.get_bool("IsOffroad"), "egpu": bool(status.get("egpu")), "powered": status.get("powered", True),
-          "busy": bool(job), "waiting": bool(status.get("waiting")), "list_error": status.get("list_error", "")}
+          "link_speed": status.get("link_speed"), "busy": bool(job), "waiting": bool(status.get("waiting")), "list_error": status.get("list_error", "")}
 
 
 class BigModeld:
@@ -108,7 +108,8 @@ class BigModeld:
 
   # --- status ---
   def publish(self, force: bool = False) -> None:
-    status = {"job": dict(self.job), "errors": dict(self.errors), "waiting": sorted(self.waiting), "egpu": self.egpu, "powered": self.powered, "list_error": self.list_error}
+    status = {"job": dict(self.job), "errors": dict(self.errors), "waiting": sorted(self.waiting), "egpu": self.egpu, "powered": self.powered,
+              "link_speed": egpu.link_speed() if self.egpu else None, "list_error": self.list_error}
     now = time.monotonic()
     if status != self.published and (force or now - self.published_time >= STATUS_INTERVAL):
       self.params.put(store.STATUS_PARAM, status, block=True)

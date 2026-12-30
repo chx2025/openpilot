@@ -36,6 +36,25 @@ def _device() -> Path | None:
   return None
 
 
+def link_speed() -> float | None:
+  """The dock's negotiated USB rate in Mbps (5000 for the 5 Gbps this tunnel wants), None when the
+  device is absent or the speed cannot be read. A drop to 480 (high speed) or 12 (full speed) still
+  enumerates and still drives, just starved - that is what the UI paints red. From chx2025 dpegpu02
+  (dragonpilot/egpu/usb.py egpu_link_speed)."""
+  try:
+    devices = list(USB_DEVICES_PATH.glob("*"))
+  except OSError:
+    return None
+  for d in devices:
+    try:
+      if not is_chestnut_usb_id(int((d / "idVendor").read_text(), 16), int((d / "idProduct").read_text(), 16)):
+        continue
+      return float((d / "speed").read_text())
+    except (OSError, ValueError):
+      continue
+  return None
+
+
 def pcie_state() -> int | None:
   """Asks the bridge to power PCIe on, as tinygrad does on every open, and reads the link state. None: could not ask."""
   device = _device()
