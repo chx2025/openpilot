@@ -69,6 +69,9 @@ SECTION_CONDITIONS = {
   "HKG":            "brand == 'hyundai'",
   "VAG":            "brand == 'volkswagen'",
   "Mazda":          "brand == 'mazda'",
+  # only with Longitudinal Mode (Developer) set to openpilot, nothing in them works with the stock ACC
+  "Longitudinal":   "opLongSelected",
+  "OSM/E2E":        "opLongSelected",
 }
 
 _UI_REQUIRED_KEYS = {"section", "key", "type", "title"}
@@ -91,6 +94,8 @@ _KNOWN_ITEM_KEYS = _UI_REQUIRED_KEYS | {
   "action",
   # Toggle with an extra button that opens the page of another section (osm_panel.py, js/osm_panel.js).
   "open_page",
+  # Small grey text after the title. The device draws it on open_page toggles only.
+  "title_note",
   # Param-storage fields (consumed by generate_settings.py, ignored by UI)
   "flags", "param_type",
   # Exposes this param to a consumer, via a table generate_dp_params.py writes at

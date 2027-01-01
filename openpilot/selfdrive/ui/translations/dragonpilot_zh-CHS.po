@@ -1279,3 +1279,11 @@ msgstr "踩油门挂起纵向"
 #: dragonpilot/settings/min-feat.lon.long-assist.py
 msgid "Pressing the gas suspends the whole longitudinal layer (the car coasts, neither accelerating nor braking on its own), and it resumes 0.2 s after the pedal is released, with the acceleration ramping in smoothly to avoid abrupt braking when a lead is close. If longitudinal was cancelled by brake or key, pressing/releasing the gas will NOT bring it back — you must re-engage. Suspending does not cancel the car's own ACC."
 msgstr "踩下油门即挂起整个纵向控制（本车滑行，既不加速也不主动刹车），松开油门 0.2 秒后自动恢复，恢复时加速度平滑渐入，避免前车很近时恢复瞬间猛刹。若纵向是被刹车或按键取消的，之后踩/松油门都不会恢复，必须重新 engage；挂起不会取消车辆自身的 ACC。"
+
+#: dragonpilot/settings/min-feat.lon.lbm.py
+msgid "Not for eGPU"
+msgstr "不建议EGPU使用"
+
+#: dragonpilot/selfdrive/ui/layouts/settings/dragonpilot.py
+msgid "OSM/E2E Settings"
+msgstr "OSM/E2E设置"
