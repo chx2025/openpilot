@@ -55,7 +55,7 @@ T_IDXS = np.array(T_IDXS_LST)
 FCW_IDXS = T_IDXS < 5.0
 T_DIFFS = np.diff(T_IDXS, prepend=[0.])
 COMFORT_BRAKE = 2.5
-STOP_DISTANCE = 6.0
+STOP_DISTANCE = 5.0  # dp - 6.0 -> 4.5 -> 5.0（跟車距離調整，與 dpegpu02 一致）
 MIN_X_LEAD_FACTOR = 0.5
 
 # model/radar fusion
@@ -77,11 +77,11 @@ def get_jerk_factor(personality=log.LongitudinalPersonality.standard):
 
 def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard):
   if personality==log.LongitudinalPersonality.relaxed:
-    return 1.75  # dp - restored relaxed following distance (v1.0 weakened to 1.45)
+    return 1.5   # dp - 車距三檔調整（relaxed 1.5）
   elif personality==log.LongitudinalPersonality.standard:
-    return 1.45
+    return 1.3   # dp - standard 1.3
   elif personality==log.LongitudinalPersonality.aggressive:
-    return 1.25
+    return 1.0   # dp - aggressive 1.0
   else:
     raise NotImplementedError("Longitudinal personality not supported")
 
