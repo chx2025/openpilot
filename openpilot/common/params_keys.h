@@ -188,6 +188,10 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"dp_lon_apm", {PERSISTENT, BOOL, "0"}},
     {"dp_lon_dtsc", {PERSISTENT, BOOL, "0"}},
     {"dp_lon_ext_radar", {PERSISTENT, BOOL, "0"}},
+    {"dp_lon_gas_long_cancel", {PERSISTENT, BOOL, "1"}},        // dp - 踩油門掛起縱向（預設開）
+    {"dp_lon_gas_long_cancel_resume_ms", {PERSISTENT, INT, "200"}}, // dp - 鬆油門後恢復縱向等待（ms）
+    {"dp_lon_gas_long_cancel_ramp_ms", {PERSISTENT, INT, "800"}},   // dp - 恢復後加速度漸入時長（ms）
+    {"dp_lon_turn_decel", {PERSISTENT, BOOL, "1"}},            // dp - 打燈減速 / 大角度不加速（預設開）
     {"dp_ui_display_mode", {PERSISTENT, INT, "0"}},
     {"dp_ui_hide_hud_speed_kph", {PERSISTENT, INT, "0"}},
     {"dp_ui_lead", {PERSISTENT, INT, "0"}},

@@ -1263,3 +1263,19 @@ msgstr "定位失败，持续尝试中"
 
 msgid "Located, within {1} m"
 msgstr "已定位，误差约 {1} 米"
+
+#: dragonpilot/settings/min-feat.lon.long-assist.py
+msgid "Blinker Decel / Big-Angle No-Accel"
+msgstr "打灯减速 / 大角度不加速"
+
+#: dragonpilot/settings/min-feat.lon.long-assist.py
+msgid "2 seconds after the blinker turns on, decelerates toward 15 km/h (ramping from 0.5 to 1.2 m/s^2); pauses the decel when the steering wheel passes 15 degrees but still blocks positive accel; blocks positive accel when the steering wheel passes 60 degrees and speed is above 15 km/h (independent of the blinker, for U-turns, parking and spiral ramps). Fully yields while the gas is pressed."
+msgstr "打转向灯 2 秒后向 15 km/h 减速（由 0.5 逐步升至 1.2 m/s²）；方向盘超过 15 度时暂停减速，但仍不主动加速；方向盘超过 60 度且车速超过 15 km/h 时不主动加速（与转向灯无关，适合掉头、入库、螺旋匝道）。踩油门时本功能完全让位。"
+
+#: dragonpilot/settings/min-feat.lon.long-assist.py
+msgid "Gas-Pedal Longitudinal Hold"
+msgstr "踩油门挂起纵向"
+
+#: dragonpilot/settings/min-feat.lon.long-assist.py
+msgid "Pressing the gas suspends the whole longitudinal layer (the car coasts, neither accelerating nor braking on its own), and it resumes 0.2 s after the pedal is released, with the acceleration ramping in smoothly to avoid abrupt braking when a lead is close. If longitudinal was cancelled by brake or key, pressing/releasing the gas will NOT bring it back — you must re-engage. Suspending does not cancel the car's own ACC."
+msgstr "踩下油门即挂起整个纵向控制（本车滑行，既不加速也不主动刹车），松开油门 0.2 秒后自动恢复，恢复时加速度平滑渐入，避免前车很近时恢复瞬间猛刹。若纵向是被刹车或按键取消的，之后踩/松油门都不会恢复，必须重新 engage；挂起不会取消车辆自身的 ACC。"

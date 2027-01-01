@@ -15,6 +15,7 @@ from opendbc.car.vehicle_model import VehicleModel
 from openpilot.selfdrive.controls.lib.drive_helpers import clip_curvature
 from dragonpilot.selfdrive.controls.lib.lat_alka import Alka
 from dragonpilot.selfdrive.controls.lib.lat_htd import HumanTurnDetection, HTDState
+from dragonpilot.selfdrive.controls.lib.gas_long_cancel import GasLongCancel  # dp - 踩油門掛起縱向
 from openpilot.selfdrive.controls.lib.latcontrol import LatControl
 from openpilot.selfdrive.controls.lib.latcontrol_pid import LatControlPID
 from openpilot.selfdrive.controls.lib.latcontrol_angle import LatControlAngle, STEER_ANGLE_SATURATION_THRESHOLD
@@ -53,6 +54,8 @@ class Controls:
     self.calibrated_pose: Pose | None = None
 
     self.LoC = LongControl(self.CP)
+    # dp - 踩油門掛起縱向 / 鬆油門 0.2 s 後恢復（參數見 common/params_keys.h）
+    self.gas_long_cancel = GasLongCancel(self.params)
     self.VM = VehicleModel(self.CP)
     self.LaC: LatControl
     if self.CP.steerControlType == car.CarParams.SteerControlType.angle:
@@ -120,6 +123,13 @@ class Controls:
                    (not standstill or self.CP.steerAtStandstill)
     CC.longActive = CC.enabled and not any(e.overrideLongitudinal for e in self.sm['onroadEvents']) and self.CP.openpilotLongitudinalControl
 
+    # dp - 踩油門 ⇒ 掛起縱向；鬆油門 0.2 s 後恢復。位置必須在 longActive 算完之後、
+    # 下面的 `if not CC.longActive: self.LoC.reset()` 之前，這樣掛起與恢復都會順帶
+    # reset 縱向 PID（恢復時「從零重新接管」）。被煞車/按鍵取消（CC.enabled=False）時
+    # 本模組自行解除武裝，之後踩/鬆油門都不會把縱向「偷」回來 —— 必須使用者重新 engage。
+    if self.gas_long_cancel.update(bool(CS.gasPressed), CC.enabled, CS.vEgo, CS.aEgo):
+      CC.longActive = False
+
     actuators = CC.actuators
     actuators.longControlState = self.LoC.long_control_state
 
@@ -136,6 +146,13 @@ class Controls:
     # accel PID loop
     pid_accel_limits = self.CI.get_pid_accel_limits(self.CP, CS.vEgo, CS.vCruise * CV.KPH_TO_MS)
     actuators.accel = float(self.LoC.update(CC.longActive, CS, long_plan.aTarget, long_plan.shouldStop, pid_accel_limits))
+
+    # dp(2026-12-15): 踩油門掛起後，松油門恢復時用 ramp 讓加速度 0→正常值平滑漸入，
+    # 避免「前車很近時 a_target 是大負值 → 恢復瞬間滿額煞車」的頓挫。
+    # ramp=1 時無影響；ramp<1 時把最終加速度（含煞車）等比縮小，讓接管平滑過渡。
+    ramp = self.gas_long_cancel.ramp
+    if ramp < 1.0:
+      actuators.accel *= ramp
 
     # Steering PID loop and lateral MPC
     # Reset desired curvature to current to avoid violating the limits on engage

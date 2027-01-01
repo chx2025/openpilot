@@ -24,6 +24,7 @@ from dragonpilot.selfdrive.controls.lib.lon_accel_personality import AccelPerson
 from dragonpilot.selfdrive.controls.lib.lon_accel_logger import AccelLogger
 from dragonpilot.selfdrive.controls.lib.lon_dtsc import DTSC
 from dragonpilot.selfdrive.controls.lib.lon_traffic_stop import TrafficStop  # dp - 紅綠燈停等
+from dragonpilot.selfdrive.controls.lib.turn_decel import TurnDecelController  # dp - 打燈減速 + 大角度不主動加速
 from dragonpilot.selfdrive.controls.lib.lon_osm_e2e import CAM_MODES, CURVE_MODES, CurveDecider, OsmE2E, PROFILES as OSM_E2E_PROFILES  # dp - 動態 E2E（OSM）
 from openpilot.common.params import Params
 
@@ -99,6 +100,8 @@ class LongitudinalPlanner:
     self.dtsc = DTSC()  # dp - dynamic turn speed control
     # dp - traffic stop: 開關走 DP_LON（needs_restart）；距離微調每 1 s 讀一次，可即時調
     self.traffic_stop = TrafficStop()
+    # dp - 打燈減速 + 大角度不主動加速（移植自 sp0920xl；開關 TurnDecel，預設開）
+    self.turn_decel = TurnDecelController()
     self._ts_params = Params()
     self._ts_adjust_m = 0.0
     self._ts_param_t = 0
@@ -149,6 +152,9 @@ class LongitudinalPlanner:
       self.curve_speed.reset()
       self.accel_personality.reset()
       self.accel_personality.acm.reset()
+      # dp - 打燈減速：未接管/車速未就緒 = 上下文丟失，清掉打燈累計，避免下次接管時
+      # 立刻按「燈已開很久」的舊狀態減速
+      self.turn_decel.reset()
 
     # Prevent divergence, smooth in current v_ego
     self.v_desired_filter.x = max(0.0, self.v_desired_filter.update(v_ego))
@@ -242,6 +248,28 @@ class LongitudinalPlanner:
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates)
+
+    # dp - 打燈減速 + 大角度不主動加速（移植自 sp0920xl）。
+    # 位置刻意選在 candidates min() 之後、最終 clip 之前：
+    #   - 不進候選池 => 不會蓋掉 FCW / 前車 / MPC 該煞的；
+    #   - 在 min() 之後 => 也不會被 e2e 的正加速度覆蓋掉「不許加速」這條約束。
+    steer_angle_no_off = sm['carState'].steeringAngleDeg - sm['vehicleParameters'].angleOffsetDeg
+    blinker_on = bool(sm['carState'].leftBlinker or sm['carState'].rightBlinker)
+    turn_decel_res = self.turn_decel.update(
+      blinker_on=blinker_on,
+      v_ego=v_ego,
+      steering_angle_deg=steer_angle_no_off,
+      dt=self.dt,
+      gas_pressed=bool(sm['carState'].gasPressed),
+      # 左右燈僅供診斷探針區分，不參與控制判斷
+      left_blinker=bool(sm['carState'].leftBlinker),
+      right_blinker=bool(sm['carState'].rightBlinker),
+    )
+    if turn_decel_res.a_target_override is not None:
+      output_a_target = min(output_a_target, turn_decel_res.a_target_override)
+    if turn_decel_res.block_accel and output_a_target > 0.0:
+      output_a_target = 0.0
+
     self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
 
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.output_a_target + a_prev) / 2.0
